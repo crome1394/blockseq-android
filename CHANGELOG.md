@@ -12,6 +12,7 @@ with the short commit hash it comes from.
 
 ### Fixed
 
+- Widget: a top-level row with no date of its own no longer shows under the day above it; it is set apart by a thin line, with no date heading. (`9635afd`)
 - Widget syncs with the app closed connect Tailscale when the server is out of reach (away from home) and drop it 30 seconds later, instead of failing with "Offline". (`5618cad`)
 - The widget refreshes after the Scratchpad is saved in the app and whenever the app opens, not only on its background sync. (`45813fe`)
 - The widget shows when it last synced as a clock time; "5 minutes ago" froze between redraws and made an old copy look fresh. (`f5bb2c6`)
