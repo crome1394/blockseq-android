@@ -227,7 +227,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lockChanged()
     }
 
-    /** The widget's padlock follows the app's (green open, amber locked); only the state is shared, never the key. */
+    /** The widget's encrypted rows say whether the app is unlocked; only the state is shared, never the key. */
     private fun lockChanged() {
         app.blockseq.android.scratch.WidgetLockState.unlocked = key != null
         viewModelScope.launch { app.blockseq.android.scratch.ScratchpadWidget.refresh(getApplication()) }

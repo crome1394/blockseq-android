@@ -137,18 +137,10 @@ class ScratchpadWidget : GlanceAppWidget() {
         val dim = ColorProvider(text.copy(alpha = 0.65f))
         val open = actionStartActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_PAGE, SCRATCHPAD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         val ordered = widgetLines(state, look.newestFirst)
-        val hasEncrypted = state.rows.any { it.content.contains("encrypted:: ") }
         @Composable
         fun Buttons() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(SCRATCHPAD, style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight().clickable(open))
-                // Encrypted rows can only be read in the app (the widget never has the key): the padlock opens it there.
-                val open_ = WidgetLockState.unlocked
-                if (hasEncrypted) Image(
-                    ImageProvider(if (open_) R.drawable.ic_widget_lock_open else R.drawable.ic_widget_lock),
-                    if (open_) "Unlocked in the app" else "Open in the app to unlock",
-                    colorFilter = ColorFilter.tint(ColorProvider(if (open_) Color(0xFF43A047) else Color(0xFFFFA000))),
-                    modifier = GlanceModifier.size(28.dp).padding(3.dp).clickable(open))
                 Spacer(GlanceModifier.width(10.dp))
                 // The app as you left it (like its launcher icon), not the Scratchpad.
                 context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
