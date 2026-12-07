@@ -77,6 +77,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -161,6 +162,7 @@ fun PageScreen(model: AppModel, name: String, onOpen: (String) -> Unit, quickNot
         }
     }
     var unlocking by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
     var tagging by remember(editor) { mutableStateOf<Node?>(null) }
     var menuFor by remember(editor) { mutableStateOf<Node?>(null) }
     val uri = LocalUriHandler.current
@@ -395,257 +397,274 @@ fun PageScreen(model: AppModel, name: String, onOpen: (String) -> Unit, quickNot
                     kotlinx.coroutines.delay(16)
                 }
             }
-            Box(Modifier.fillMaxSize().onGloballyPositioned { boxCoords = it }) {
-            LazyColumn(Modifier.fillMaxSize().testTag("outline").pointerInput(editor) {
-                // Press and hold a block: let go to open its menu, or drag it to move it
-                // (sideways changes its depth). Taken in the Initial pass so the list
-                // does not scroll and the block does not count it as a tap.
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    // The thin strip above each block: a tap there adds a row in between.
-                    val gapPx = 8.dp.toPx()
-                    fun gapAt(y: Float) = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + gapPx }
-                        ?.let { item -> currentRows.firstOrNull { it.node.id == item.key } }
-                    gapAt(down.position.y)?.let { r ->
-                        // Watched in the Initial pass so the row next to it (whose touch area
-                        // is stretched to 48 dp) does not take the tap; a drag still scrolls.
-                        gapPressed = r.node.id
+            // Pull down to fetch the page again: what is being typed is saved first, and
+            // nothing is reloaded while a change is still unsaved (offline, or a conflict).
+            PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    try {
+                        if (editing != null) editing = null
+                        editor.save()
+                        model.reachServer()
+                        if (!editor.dirty && editor.conflict == null) editor.load()
+                        model.pageSaved(api.workbook, name)
+                    } finally {
+                        refreshing = false
+                    }
+                }
+            }, modifier = Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { boxCoords = it }) {
+                LazyColumn(Modifier.fillMaxSize().testTag("outline").pointerInput(editor) {
+                    // Press and hold a block: let go to open its menu, or drag it to move it
+                    // (sideways changes its depth). Taken in the Initial pass so the list
+                    // does not scroll and the block does not count it as a tap.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // The thin strip above each block: a tap there adds a row in between.
+                        val gapPx = 8.dp.toPx()
+                        fun gapAt(y: Float) = listState.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + gapPx }
+                            ?.let { item -> currentRows.firstOrNull { it.node.id == item.key } }
+                        gapAt(down.position.y)?.let { r ->
+                            // Watched in the Initial pass so the row next to it (whose touch area
+                            // is stretched to 48 dp) does not take the tap; a drag still scrolls.
+                            gapPressed = r.node.id
+                            try {
+                                while (true) {
+                                    val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                    if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                                    if (!ch.pressed) {
+                                        if (ch.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) break
+                                        ch.consume()
+                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        startEdit(editor.insertBeside(r.node, below = false))
+                                        break
+                                    }
+                                }
+                            } finally { gapPressed = null }
+                            return@awaitEachGesture
+                        }
+                        val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { held.position.y >= it.offset && held.position.y < it.offset + it.size } ?: return@awaitEachGesture
+                        val row = currentRows.firstOrNull { it.node.id == item.key } ?: return@awaitEachGesture
+                        if (row.node.id == currentEditing) return@awaitEachGesture
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        var moved = false
+                        var released = false
+                        drag = Drag(row.node, row.depth, held.position.y - item.offset, held.position.y, 0f, held.position.x)
                         try {
                             while (true) {
-                                val ch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                                if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) break
-                                if (!ch.pressed) {
-                                    if (ch.uptimeMillis - down.uptimeMillis > viewConfiguration.longPressTimeoutMillis) break
-                                    ch.consume()
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    startEdit(editor.insertBeside(r.node, below = false))
-                                    break
-                                }
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = ev.changes.firstOrNull { it.id == held.id } ?: break
+                                ch.consume()
+                                if (!ch.pressed) { released = true; break }
+                                val off = ch.position - held.position
+                                if (!moved && off.getDistance() > viewConfiguration.touchSlop) moved = true
+                                if (moved) drag = drag?.copy(fingerY = ch.position.y, dx = off.x, fingerX = ch.position.x)
                             }
-                        } finally { gapPressed = null }
-                        return@awaitEachGesture
-                    }
-                    val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-                    val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { held.position.y >= it.offset && held.position.y < it.offset + it.size } ?: return@awaitEachGesture
-                    val row = currentRows.firstOrNull { it.node.id == item.key } ?: return@awaitEachGesture
-                    if (row.node.id == currentEditing) return@awaitEachGesture
-                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    var moved = false
-                    var released = false
-                    drag = Drag(row.node, row.depth, held.position.y - item.offset, held.position.y, 0f, held.position.x)
-                    try {
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val ch = ev.changes.firstOrNull { it.id == held.id } ?: break
-                            ch.consume()
-                            if (!ch.pressed) { released = true; break }
-                            val off = ch.position - held.position
-                            if (!moved && off.getDistance() > viewConfiguration.touchSlop) moved = true
-                            if (moved) drag = drag?.copy(fingerY = ch.position.y, dx = off.x, fingerX = ch.position.x)
-                        }
-                        val d = drag
-                        if (released && !moved) menuFor = row.node
-                        else if (released && d != null && overBin(d)) {
-                            // Dropped on the bin: deleted with its children, with Undo for a few seconds.
-                            val at = editor.placeOf(d.node)
-                            editor.delete(d.node)
-                            view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
-                            scope.launch { editor.save() }
-                            scope.launch {
-                                snackbar.currentSnackbarData?.dismiss()
-                                val r = snackbar.showSnackbar("Block deleted", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long)
-                                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                                    editor.restore(d.node, at)
-                                    editor.save()
-                                }
-                            }
-                        }
-                        else if (released && d != null) {
-                            val to = dropFor(d)
-                            if (to != null && editor.moveAfter(d.node, to.prev?.node, to.prev?.depth ?: -1, to.depth)) {
-                                view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-                                scope.launch { editor.save() }
-                            } else view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-                        }
-                    } finally { drag = null }
-                }
-            }, state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 120.dp)) {
-                items(rows.size, key = { rows[it].node.id }) { i ->
-                    val row = rows[i]
-                    val n = row.node
-                    val nextDepth = rows.getOrNull(i + 1)?.depth ?: -1
-                    val guide = MaterialTheme.colorScheme.outlineVariant
-                    val lifted = drag?.node === n
-                    val carried = drag != null && !lifted && drag?.let { d -> n.id in subtreeIds(rows, d.node) } == true
-                    Column(
-                        Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer {
-                            val d = drag ?: return@graphicsLayer
-                            val at = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset ?: 0
-                            translationY = d.fingerY - d.grabY - at
-                            translationX = d.dx
-                            alpha = if (onBin) 0.4f else 1f
-                            shadowElevation = 12.dp.toPx()
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-                            clip = true
-                        }.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
-                            .graphicsLayer { alpha = if (carried) 0.35f else 1f }
-                            .treeLines(row.depth, nextDepth, lines[i], guide),
-                    ) {
-                    // Tap the thin gap above a block to add a row there.
-                    GapAbove(row.depth, gapPressed == n.id)
-                    if (inlineBar && n.id == editingId) editing?.let { node ->
-                        Box(Modifier.padding(start = (8 + row.depth * 20).dp, end = 8.dp, bottom = 4.dp)) { EditingBar(node, inline = true) }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(start = (12 + row.depth * 20).dp, end = 12.dp, bottom = 4.dp)) {
-                        Bullet(n, editor, numberOf(n)) { editor.toggleCollapse(n) }
-                        Spacer(Modifier.width(8.dp))
-                        if (n.id == editingId) {
-                            val focus = remember { FocusRequester() }
-                            LaunchedEffect(n.id) { focus.requestFocus() }
-                            TextField(
-                                value = field,
-                                onValueChange = onChange@{ v ->
-                                    // A newline the keyboard just added splits the block, like Enter
-                                    // on a computer (inside a code block it stays a new line).
-                                    // After a split, the old block's field reports the same edit again,
-                                    // while the text state already belongs to the new block: ignore it.
-                                    if (editing?.id != n.id) return@onChange
-                                    val at = newlineTyped(field.text, v.text)
-                                    if (at != null && !insideFence(v.text, at)) {
-                                        val fresh = editor.split(n, v.text.substring(0, at), v.text.substring(at + 1))
-                                        startEdit(fresh, 0)
-                                    } else {
-                                        field = v
-                                        editor.setText(n, v.text)
-                                    }
-                                },
-                                modifier = Modifier.weight(1f).focusRequester(focus).testTag("block-editor"),
-                                colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                            )
-                        } else {
-                            // Tap to edit; press and hold to add a tag (any block, children too).
-                            Box(Modifier.weight(1f).clickable { if (!editor.isLocked(n)) startEdit(n) }.testTag("block")) {
-                                if (editor.isLocked(n)) {
-                                    Column {
-                                        BlockContent(n.content, model.statuses, api, onTap, null)
-                                        Text(
-                                            if (n.decryptError) "🔒 Encrypted with a different password" else "🔒 Encrypted. Tap the lock to unlock.",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.clickable { if (model.key == null) unlocking = true },
-                                        )
-                                    }
-                                } else if (n.content.isBlank()) {
-                                    Text(" ", style = MaterialTheme.typography.bodyLarge)
-                                } else Column {
-                                    BlockContent(n.content, model.statuses, api, onTap, { editor.cycleStatus(n) }, onRemoveImage = { src -> editor.removeImage(n, src) }, props = n.props.toMap(), depth = row.depth)
-                                    // As in the web app: children of a block tagged while locked are still plain text.
-                                    if (model.key == null && model.setup != null && editor.notSealedYet(n)) Text(
-                                        "⚠ Not encrypted yet: these blocks are still stored as plain text. Tap to unlock and encrypt them now.",
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 2.dp).clickable { unlocking = true }.testTag("not-encrypted"),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-                item {
-                    TextButtonRow("Add a block") { startEdit(editor.addAtEnd()) }
-                }
-                editor.backlinks?.backlinks?.takeIf { it.isNotEmpty() }?.let { groups ->
-                    item {
-                        HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                        Text("${groups.sumOf { it.blocks.size }} linked references", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    items(groups, key = { "ref:" + it.pageName }) { g ->
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            // A clear target for opening the page the reference lives on (a calendar for a
-                            // journal), away from the links inside the text, which open other pages.
-                            Row(Modifier.fillMaxWidth().clickable { onOpen(g.pageName) }.testTag("ref-open"), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    if (isJournalName(g.pageName)) Icons.Filled.CalendarMonth else Icons.AutoMirrored.Filled.Article,
-                                    "Open ${g.pageName}",
-                                    tint = app.blockseq.android.render.inlineColors().link,
-                                    modifier = Modifier.padding(end = 8.dp).size(22.dp),
-                                )
-                                Text(g.pageName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 6.dp))
-                            }
-                            g.blocks.forEach { b -> BlockContent(b.content, model.statuses, api, onTap, null, Modifier.padding(start = 8.dp, top = 4.dp)) }
-                        }
-                    }
-                }
-            }
-            // The page's ⋯ button: New row (tap: at the end; drag: to a place), pictures, lock.
-            if (editingId == null) PageMenuFab(
-                open = pageMenu, onToggle = { pageMenu = !pageMenu }, dragging = drag?.isNew == true,
-                locked = if (model.setup == null) null else model.key == null,
-                onNewRowTap = { pageMenu = false; startEdit(editor.addAtEnd()) },
-                onNewRowDrag = { phase, pos ->
-                    when (phase) {
-                        0 -> { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); drag = Drag(NEW_ROW, 0, 0f, pos.y, 0f, pos.x, isNew = true) }
-                        1 -> drag = drag?.let { it.copy(fingerY = pos.y, fingerX = pos.x, dx = minOf(0f, pos.x - (it.startX ?: pos.x)), startX = it.startX ?: pos.x) }
-                        2 -> {
                             val d = drag
-                            drag = null
-                            pageMenu = false
-                            if (d != null && !overBin(d)) {
+                            if (released && !moved) menuFor = row.node
+                            else if (released && d != null && overBin(d)) {
+                                // Dropped on the bin: deleted with its children, with Undo for a few seconds.
+                                val at = editor.placeOf(d.node)
+                                editor.delete(d.node)
+                                view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                                scope.launch { editor.save() }
+                                scope.launch {
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    val r = snackbar.showSnackbar("Block deleted", actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long)
+                                    if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                        editor.restore(d.node, at)
+                                        editor.save()
+                                    }
+                                }
+                            }
+                            else if (released && d != null) {
                                 val to = dropFor(d)
-                                val fresh = to?.let { editor.newRowAfter(it.prev?.node, it.prev?.depth ?: -1, it.depth) }
-                                if (fresh != null) {
+                                if (to != null && editor.moveAfter(d.node, to.prev?.node, to.prev?.depth ?: -1, to.depth)) {
                                     view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
-                                    startEdit(fresh)
+                                    scope.launch { editor.save() }
                                 } else view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
                             }
+                        } finally { drag = null }
+                    }
+                }, state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 120.dp)) {
+                    items(rows.size, key = { rows[it].node.id }) { i ->
+                        val row = rows[i]
+                        val n = row.node
+                        val nextDepth = rows.getOrNull(i + 1)?.depth ?: -1
+                        val guide = MaterialTheme.colorScheme.outlineVariant
+                        val lifted = drag?.node === n
+                        val carried = drag != null && !lifted && drag?.let { d -> n.id in subtreeIds(rows, d.node) } == true
+                        Column(
+                            Modifier.then(if (lifted) Modifier.zIndex(1f).graphicsLayer {
+                                val d = drag ?: return@graphicsLayer
+                                val at = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset ?: 0
+                                translationY = d.fingerY - d.grabY - at
+                                translationX = d.dx
+                                alpha = if (onBin) 0.4f else 1f
+                                shadowElevation = 12.dp.toPx()
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                clip = true
+                            }.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
+                                .graphicsLayer { alpha = if (carried) 0.35f else 1f }
+                                .treeLines(row.depth, nextDepth, lines[i], guide),
+                        ) {
+                        // Tap the thin gap above a block to add a row there.
+                        GapAbove(row.depth, gapPressed == n.id)
+                        if (inlineBar && n.id == editingId) editing?.let { node ->
+                            Box(Modifier.padding(start = (8 + row.depth * 20).dp, end = 8.dp, bottom = 4.dp)) { EditingBar(node, inline = true) }
                         }
-                        else -> drag = null
+                        Row(Modifier.fillMaxWidth().padding(start = (12 + row.depth * 20).dp, end = 12.dp, bottom = 4.dp)) {
+                            Bullet(n, editor, numberOf(n)) { editor.toggleCollapse(n) }
+                            Spacer(Modifier.width(8.dp))
+                            if (n.id == editingId) {
+                                val focus = remember { FocusRequester() }
+                                LaunchedEffect(n.id) { focus.requestFocus() }
+                                TextField(
+                                    value = field,
+                                    onValueChange = onChange@{ v ->
+                                        // A newline the keyboard just added splits the block, like Enter
+                                        // on a computer (inside a code block it stays a new line).
+                                        // After a split, the old block's field reports the same edit again,
+                                        // while the text state already belongs to the new block: ignore it.
+                                        if (editing?.id != n.id) return@onChange
+                                        val at = newlineTyped(field.text, v.text)
+                                        if (at != null && !insideFence(v.text, at)) {
+                                            val fresh = editor.split(n, v.text.substring(0, at), v.text.substring(at + 1))
+                                            startEdit(fresh, 0)
+                                        } else {
+                                            field = v
+                                            editor.setText(n, v.text)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("block-editor"),
+                                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
+                                )
+                            } else {
+                                // Tap to edit; press and hold to add a tag (any block, children too).
+                                Box(Modifier.weight(1f).clickable { if (!editor.isLocked(n)) startEdit(n) }.testTag("block")) {
+                                    if (editor.isLocked(n)) {
+                                        Column {
+                                            BlockContent(n.content, model.statuses, api, onTap, null)
+                                            Text(
+                                                if (n.decryptError) "🔒 Encrypted with a different password" else "🔒 Encrypted. Tap the lock to unlock.",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.clickable { if (model.key == null) unlocking = true },
+                                            )
+                                        }
+                                    } else if (n.content.isBlank()) {
+                                        Text(" ", style = MaterialTheme.typography.bodyLarge)
+                                    } else Column {
+                                        BlockContent(n.content, model.statuses, api, onTap, { editor.cycleStatus(n) }, onRemoveImage = { src -> editor.removeImage(n, src) }, props = n.props.toMap(), depth = row.depth)
+                                        // As in the web app: children of a block tagged while locked are still plain text.
+                                        if (model.key == null && model.setup != null && editor.notSealedYet(n)) Text(
+                                            "⚠ Not encrypted yet: these blocks are still stored as plain text. Tap to unlock and encrypt them now.",
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(top = 2.dp).clickable { unlocking = true }.testTag("not-encrypted"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-                },
-                toBox = { c, p -> boxCoords?.localPositionOf(c, p) ?: p },
-                onCamera = { pageMenu = false; openCamera() },
-                onGallery = { pageMenu = false; choosePhoto() },
-                // Save first: encrypted children are sealed with the key, which Lock wipes.
-                onLock = { pageMenu = false; editing = null; scope.launch { editor.save(); model.lock() } },
-                onUnlock = { pageMenu = false; unlocking = true },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-            )
-            // The new row being dragged in: a chip under the finger.
-            drag?.takeIf { it.isNew }?.let { d ->
-                Surface(
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), tonalElevation = 6.dp, shadowElevation = 8.dp,
-                    color = if (onBin) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((d.fingerX - 140.dp.toPx()).toInt(), (d.fingerY - 56.dp.toPx()).toInt()) },
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("New row", style = MaterialTheme.typography.labelLarge)
+                    }
+                    item {
+                        TextButtonRow("Add a block") { startEdit(editor.addAtEnd()) }
+                    }
+                    editor.backlinks?.backlinks?.takeIf { it.isNotEmpty() }?.let { groups ->
+                        item {
+                            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                            Text("${groups.sumOf { it.blocks.size }} linked references", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                        items(groups, key = { "ref:" + it.pageName }) { g ->
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                // A clear target for opening the page the reference lives on (a calendar for a
+                                // journal), away from the links inside the text, which open other pages.
+                                Row(Modifier.fillMaxWidth().clickable { onOpen(g.pageName) }.testTag("ref-open"), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (isJournalName(g.pageName)) Icons.Filled.CalendarMonth else Icons.AutoMirrored.Filled.Article,
+                                        "Open ${g.pageName}",
+                                        tint = app.blockseq.android.render.inlineColors().link,
+                                        modifier = Modifier.padding(end = 8.dp).size(22.dp),
+                                    )
+                                    Text(g.pageName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 6.dp))
+                                }
+                                g.blocks.forEach { b -> BlockContent(b.content, model.statuses, api, onTap, null, Modifier.padding(start = 8.dp, top = 4.dp)) }
+                            }
+                        }
                     }
                 }
-            }
-            if (drag != null) {
-                val grow by androidx.compose.animation.core.animateFloatAsState(if (onBin) 1.25f else 1f, label = "bin")
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp)
-                        .graphicsLayer { scaleX = grow; scaleY = grow }
-                        .background(if (onBin) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                        .testTag("drag-bin"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Delete, "Drop here to delete", tint = if (onBin) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant)
+                // The page's ⋯ button: New row (tap: at the end; drag: to a place), pictures, lock.
+                if (editingId == null) PageMenuFab(
+                    open = pageMenu, onToggle = { pageMenu = !pageMenu }, dragging = drag?.isNew == true,
+                    locked = if (model.setup == null) null else model.key == null,
+                    onNewRowTap = { pageMenu = false; startEdit(editor.addAtEnd()) },
+                    onNewRowDrag = { phase, pos ->
+                        when (phase) {
+                            0 -> { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); drag = Drag(NEW_ROW, 0, 0f, pos.y, 0f, pos.x, isNew = true) }
+                            1 -> drag = drag?.let { it.copy(fingerY = pos.y, fingerX = pos.x, dx = minOf(0f, pos.x - (it.startX ?: pos.x)), startX = it.startX ?: pos.x) }
+                            2 -> {
+                                val d = drag
+                                drag = null
+                                pageMenu = false
+                                if (d != null && !overBin(d)) {
+                                    val to = dropFor(d)
+                                    val fresh = to?.let { editor.newRowAfter(it.prev?.node, it.prev?.depth ?: -1, it.depth) }
+                                    if (fresh != null) {
+                                        view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                                        startEdit(fresh)
+                                    } else view.performHapticFeedback(if (android.os.Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+                                }
+                            }
+                            else -> drag = null
+                        }
+                    },
+                    toBox = { c, p -> boxCoords?.localPositionOf(c, p) ?: p },
+                    onCamera = { pageMenu = false; openCamera() },
+                    onGallery = { pageMenu = false; choosePhoto() },
+                    // Save first: encrypted children are sealed with the key, which Lock wipes.
+                    onLock = { pageMenu = false; editing = null; scope.launch { editor.save(); model.lock() } },
+                    onUnlock = { pageMenu = false; unlocking = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
+                // The new row being dragged in: a chip under the finger.
+                drag?.takeIf { it.isNew }?.let { d ->
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), tonalElevation = 6.dp, shadowElevation = 8.dp,
+                        color = if (onBin) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((d.fingerX - 140.dp.toPx()).toInt(), (d.fingerY - 56.dp.toPx()).toInt()) },
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("New row", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
-            }
-            // The line where the dragged block would land, indented to its new depth.
-            drop?.let { to ->
-                val color = MaterialTheme.colorScheme.primary
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    val x = (12 + to.depth * 20).dp.toPx()
-                    drawCircle(color, 4.dp.toPx(), Offset(x + 4.dp.toPx(), to.lineY))
-                    drawLine(color, Offset(x + 4.dp.toPx(), to.lineY), Offset(size.width - 12.dp.toPx(), to.lineY), 3.dp.toPx())
+                if (drag != null) {
+                    val grow by androidx.compose.animation.core.animateFloatAsState(if (onBin) 1.25f else 1f, label = "bin")
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).padding(20.dp).size(56.dp)
+                            .graphicsLayer { scaleX = grow; scaleY = grow }
+                            .background(if (onBin) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                            .testTag("drag-bin"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Delete, "Drop here to delete", tint = if (onBin) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-            }
+                // The line where the dragged block would land, indented to its new depth.
+                drop?.let { to ->
+                    val color = MaterialTheme.colorScheme.primary
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val x = (12 + to.depth * 20).dp.toPx()
+                        drawCircle(color, 4.dp.toPx(), Offset(x + 4.dp.toPx(), to.lineY))
+                        drawLine(color, Offset(x + 4.dp.toPx(), to.lineY), Offset(size.width - 12.dp.toPx(), to.lineY), 3.dp.toPx())
+                    }
+                }
+                }
             }
         }
     }

@@ -107,7 +107,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lastSync = System.currentTimeMillis()
     }
 
-    /** A page was saved from the app: if it is the Scratchpad, the widget reads it again. */
+    /** A page was saved (or pulled to refresh) in the app: if it is the Scratchpad, the widget reads it again. */
     fun pageSaved(workbook: String, page: String) {
         if (workbook == "main" && page.equals(app.blockseq.android.scratch.SCRATCHPAD, ignoreCase = true)) ScratchpadSync.request(getApplication())
     }
