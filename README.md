@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.svg" width="96" alt="Blockseq icon: three blocks stepping in like an outline"></p>
+
 # Blockseq for Android
 
 [![Release](https://img.shields.io/github/v/release/crome1394/blockseq-android)](https://github.com/crome1394/blockseq-android/releases/latest)
