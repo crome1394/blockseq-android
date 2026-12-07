@@ -70,8 +70,8 @@ private sealed interface Line {
 /**
  * The Scratchpad on the home screen: the page's rows (newest first unless the
  * widget is set otherwise), pictures as thumbnails, notes still waiting to be
- * sent marked ⏳, a sync button and a + to add a note. Read only; tap a row to
- * open the page in the app. Works offline from the phone's copy.
+ * sent marked ⏳, and buttons to open the app, sync and add a note (+). Read
+ * only; tap a row or the title to open the page in the app. Works offline from the phone's copy.
  */
 class ScratchpadWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
@@ -141,6 +141,11 @@ class ScratchpadWidget : GlanceAppWidget() {
                     colorFilter = ColorFilter.tint(ColorProvider(if (open_) Color(0xFF43A047) else Color(0xFFFFA000))),
                     modifier = GlanceModifier.size(28.dp).padding(3.dp).clickable(open))
                 Spacer(GlanceModifier.width(10.dp))
+                // The app as you left it (like its launcher icon), not the Scratchpad.
+                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+                    Image(ImageProvider(R.drawable.ic_widget_open), "Open Blockseq", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionStartActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))))
+                    Spacer(GlanceModifier.width(10.dp))
+                }
                 Image(ImageProvider(R.drawable.ic_widget_sync), "Sync", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionRunCallback<SyncNow>()))
                 Spacer(GlanceModifier.width(10.dp))
                 Image(ImageProvider(R.drawable.ic_widget_add), "Add a note", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionStartActivity(Intent(context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))))
