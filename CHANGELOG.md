@@ -3,6 +3,19 @@
 All notable changes to Blockseq for Android, newest first. Each entry ends
 with the short commit hash it comes from.
 
+## Unreleased
+
+### Added
+
+- Settings → Widget → Sync every: how often the Scratchpad widget syncs while the app is closed (15 minutes to 4 hours, or only when asked). (`9fc40f4`)
+- Widget: a home button opens the app where you left it; the title still opens the Scratchpad. (`152077e`)
+
+### Fixed
+
+- Widget syncs with the app closed connect Tailscale when the server is out of reach (away from home) and drop it 30 seconds later, instead of failing with "Offline". (`5618cad`)
+- The widget refreshes after the Scratchpad is saved in the app and whenever the app opens, not only on its background sync. (`45813fe`)
+- The widget shows when it last synced as a clock time; "5 minutes ago" froze between redraws and made an old copy look fresh. (`f5bb2c6`)
+
 ## 0.1.1
 
 ### Added
