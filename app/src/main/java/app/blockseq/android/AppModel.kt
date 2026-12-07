@@ -4,10 +4,12 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.blockseq.android.crypto.BlockCrypto
 import app.blockseq.android.crypto.EncryptionSetup
+import app.blockseq.android.crypto.FingerprintUnlock
 import app.blockseq.android.data.Api
 import app.blockseq.android.data.Store
 import app.blockseq.android.data.Unpaired
@@ -169,6 +171,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         api = null
         key = null
         app.blockseq.android.scratch.WidgetLockState.unlocked = false
+        // A new pairing may be another server with another key.
+        disableFingerprint()
         unpairedMessage = message
     }
 
@@ -185,6 +189,35 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         android.util.Log.i("Blockseq", "unlocked in ${(System.nanoTime() - started) / 1_000_000} ms")
         generation++
         lockChanged()
+    }
+
+    /** Unlocking with a fingerprint is on (Settings → Security). */
+    var fingerprintOn by mutableStateOf(FingerprintUnlock.enabled(store))
+        private set
+
+    /** Unlocks with a fingerprint instead of the password. Throws FingerprintCancelled for "Use password". */
+    suspend fun unlockWithFingerprint(activity: FragmentActivity) {
+        val s = setup ?: api?.encryption().also { setup = it } ?: error("No encryption password is set on the server yet.")
+        try {
+            key = FingerprintUnlock.unlock(activity, store, s)
+        } finally {
+            // It may have turned itself off (new fingerprint enrolled, password changed).
+            fingerprintOn = FingerprintUnlock.enabled(store)
+        }
+        generation++
+        lockChanged()
+    }
+
+    /** Turns fingerprint unlock on; needs the blocks unlocked (the key in memory) and a fingerprint. */
+    suspend fun enableFingerprint(activity: FragmentActivity) {
+        val k = key ?: error("Unlock with your password first.")
+        FingerprintUnlock.enable(activity, store, k)
+        fingerprintOn = true
+    }
+
+    fun disableFingerprint() {
+        FingerprintUnlock.disable(store)
+        fingerprintOn = false
     }
 
     fun lock() {

@@ -1,7 +1,6 @@
 package app.blockseq.android
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -26,7 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 
 @OptIn(ExperimentalComposeUiApi::class)
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val model: AppModel by viewModels()
 
     /** A page to open on start (the widget opens the Scratchpad). */

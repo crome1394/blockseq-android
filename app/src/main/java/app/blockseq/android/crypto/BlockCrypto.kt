@@ -14,7 +14,8 @@ import javax.crypto.spec.SecretKeySpec
  * in the server repo. One random AES-256-GCM key encrypts every block; the
  * server stores it wrapped with a key derived from the password (PBKDF2-
  * SHA256). Decryption happens only on this phone; the key lives in memory
- * while unlocked and is never written anywhere.
+ * while unlocked. It is written nowhere, unless fingerprint unlock is on:
+ * then it is kept sealed by a fingerprint-bound Keystore key ([FingerprintUnlock]).
  */
 @kotlinx.serialization.Serializable
 data class EncryptionSetup(

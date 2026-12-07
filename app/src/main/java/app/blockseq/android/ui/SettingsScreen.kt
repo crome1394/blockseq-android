@@ -1,5 +1,8 @@
 package app.blockseq.android.ui
 
+import app.blockseq.android.crypto.FingerprintCancelled
+import app.blockseq.android.crypto.FingerprintUnlock
+import app.blockseq.android.crypto.fragmentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
@@ -230,6 +233,36 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                                 model.setup == null -> Text("No encryption password is set on the server.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 model.key == null -> OutlinedButton(onClick = { unlocking = true }, modifier = Modifier.testTag("settings-unlock")) { Text("Unlock…") }
                                 else -> OutlinedButton(onClick = model::lock) { Text("Lock now") }
+                            }
+                            if (model.setup != null) {
+                                var fpError by remember { mutableStateOf<String?>(null) }
+                                val unavailable = remember { FingerprintUnlock.unavailableReason(context) }
+                                val canTurnOn = unavailable == null && model.key != null
+                                val toggle = { on: Boolean ->
+                                    fpError = null
+                                    if (!on) model.disableFingerprint()
+                                    else context.fragmentActivity()?.let { act ->
+                                        scope.launch {
+                                            runCatching { model.enableFingerprint(act) }.onFailure { if (it !is FingerprintCancelled) fpError = it.message ?: "Could not turn on fingerprint unlock" }
+                                        }
+                                    }
+                                    Unit
+                                }
+                                Row(Modifier.fillMaxWidth().clickable(enabled = model.fingerprintOn || canTurnOn) { toggle(!model.fingerprintOn) }.testTag("fingerprint-unlock"), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Unlock with fingerprint")
+                                        Text(
+                                            when {
+                                                unavailable != null && !model.fingerprintOn -> unavailable
+                                                !model.fingerprintOn && model.key == null -> "Unlock with your password first, then turn this on."
+                                                else -> "Unlock with a fingerprint instead of typing the password. The key is kept on this phone, sealed by its secure hardware: only a fingerprint match can open it (not the phone's PIN). Adding a fingerprint to the phone turns this off."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        fpError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                                    }
+                                    Switch(checked = model.fingerprintOn, enabled = model.fingerprintOn || canTurnOn, onCheckedChange = toggle)
+                                }
                             }
                             HorizontalDivider()
                             Section("This phone")

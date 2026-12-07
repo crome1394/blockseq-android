@@ -142,7 +142,7 @@ class ScratchpadWidget : GlanceAppWidget() {
         fun Buttons() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(SCRATCHPAD, style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight().clickable(open))
-                // Encrypted rows can only be read in the app (the key is never kept on the phone): the padlock opens it there.
+                // Encrypted rows can only be read in the app (the widget never has the key): the padlock opens it there.
                 val open_ = WidgetLockState.unlocked
                 if (hasEncrypted) Image(
                     ImageProvider(if (open_) R.drawable.ic_widget_lock_open else R.drawable.ic_widget_lock),

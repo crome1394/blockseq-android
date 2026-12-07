@@ -84,6 +84,15 @@ class Store(context: Context) {
         get() = prefs.getBoolean("tailscale_ours", false)
         set(v) = prefs.edit().putBoolean("tailscale_ours", v).apply()
 
+    /**
+     * The encryption content key, encrypted with a fingerprint-bound Android
+     * Keystore key ([app.blockseq.android.crypto.FingerprintUnlock]), as
+     * "iv:ciphertext" in base64; null when fingerprint unlock is off.
+     */
+    var fingerprintKey: String?
+        get() = prefs.getString("fingerprint_key", null)
+        set(v) = prefs.edit().putString("fingerprint_key", v).apply()
+
     /** Paired: a server address, and a token unless the server needs none. */
     val paired: Boolean get() = server.isNotEmpty() && prefs.getBoolean("paired", false)
 

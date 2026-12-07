@@ -81,5 +81,6 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.work.runtime)
+    implementation(libs.biometric)
     testImplementation(libs.junit)
 }
