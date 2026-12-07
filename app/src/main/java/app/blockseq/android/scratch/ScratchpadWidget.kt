@@ -150,7 +150,7 @@ class ScratchpadWidget : GlanceAppWidget() {
             if (!look.buttonsBottom) Buttons()
             val status = buildList {
                 if (state.pending.isNotEmpty()) add("⏳ ${state.pending.size} waiting")
-                state.error?.let { add(it) } ?: state.lastSync?.let { add("synced ${android.text.format.DateUtils.getRelativeTimeSpanString(it)}") }
+                state.error?.let { add(it) } ?: state.lastSync?.let { add("synced ${syncedAt(it)}") }
             }.joinToString(" · ")
             if (status.isNotEmpty()) Text(status, style = TextStyle(color = dim, fontSize = 11.sp), maxLines = 1)
             Spacer(GlanceModifier.height(6.dp))
@@ -257,6 +257,14 @@ class ScratchpadWidget : GlanceAppWidget() {
             val m = STAMP.find(text) ?: return Stamp(null, null, text)
             return Stamp(m.groupValues[1], m.groupValues[2].ifEmpty { null }, text.substring(m.range.last + 1))
         }
+
+        /**
+         * When the copy was synced, as a clock time (a date when not today). Not
+         * "5 minutes ago": the widget is only redrawn on a sync, so that text froze
+         * and an old copy looked fresh.
+         */
+        fun syncedAt(time: Long): String = android.text.format.DateUtils.formatSameDayTime(
+            time, System.currentTimeMillis(), java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).toString()
 
         /** Markdown made readable as plain widget text. */
         fun plain(text: String): String = text
