@@ -153,9 +153,13 @@ class ScratchpadWidget : GlanceAppWidget() {
             if (!look.buttonsBottom) Buttons()
             val status = buildList {
                 if (state.pending.isNotEmpty()) add("⏳ ${state.pending.size} waiting")
-                state.error?.let { add(it) } ?: state.lastSync?.let { add("Scratchpad Synced ${syncedAt(it)}") }
+                state.error?.let { add(it) } ?: state.lastSync?.let { add("Synced ${syncedAt(it)}") }
             }.joinToString(" · ")
-            if (status.isNotEmpty()) Text(status, style = TextStyle(color = dim, fontSize = 11.sp), maxLines = 1)
+            // The sync status on the left, the page's name on the right (tap it to open the page).
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, style = TextStyle(color = dim, fontSize = 11.sp), maxLines = 1, modifier = GlanceModifier.defaultWeight())
+                Text(SCRATCHPAD, style = TextStyle(color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.padding(start = 8.dp).clickable(open))
+            }
             Spacer(GlanceModifier.height(6.dp))
             val body = GlanceModifier.fillMaxWidth().defaultWeight()
             when {
