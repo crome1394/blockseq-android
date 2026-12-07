@@ -7,6 +7,7 @@ with the short commit hash it comes from.
 
 ### Changed
 
+- The padlock is bright green while encrypted blocks are locked (secure) and bright red while unlocked, in the top bar and the page menu. (`2ec1fa3`)
 - Widget: the title reads **Blockseq** and opens the app's home screen; rows still open the Scratchpad. The status line reads "Scratchpad Synced 13:29". (`08b2c6a`)
 - Widget: the padlock button is gone; encrypted rows still say whether the app is unlocked. (`f1a99ed`)
 
