@@ -101,7 +101,7 @@ fun NewTaskSheet(model: AppModel, onDone: (added: Boolean) -> Unit) {
                     busy = true
                     val body = text.trim().replace('\n', ' ') + (due?.let { " 📅 [[${journalName(it)}]]" } ?: "")
                     scope.launch {
-                        val editor = PageEditor(api, today, model.statuses, model.key, scope, model::handle, model::markSynced)
+                        val editor = PageEditor(api, today, model.statuses, model.key, scope, model::handle, model::markSynced, model::pageSaved)
                         editor.load()
                         editor.setText(editor.noteRow(), model.statuses.with(body, word))
                         editor.save()

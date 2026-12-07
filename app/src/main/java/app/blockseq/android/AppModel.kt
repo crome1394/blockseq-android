@@ -12,7 +12,6 @@ import app.blockseq.android.data.Api
 import app.blockseq.android.data.Store
 import app.blockseq.android.data.Unpaired
 import app.blockseq.android.net.AutoTailscale
-import app.blockseq.android.scratch.ScratchpadStore
 import app.blockseq.android.scratch.ScratchpadSync
 import app.blockseq.android.outline.Statuses
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +70,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             reachServer(reload = true)
             val ctx = getApplication<Application>()
-            if (ScratchpadStore.load(ctx).pending.isNotEmpty()) ScratchpadSync.request(ctx)
+            // Also catches changes made elsewhere (the web app) since the widget last synced.
+            ScratchpadSync.request(ctx)
         }
     }
 
@@ -103,6 +103,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun markSynced() {
         lastSync = System.currentTimeMillis()
+    }
+
+    /** A page was saved from the app: if it is the Scratchpad, the widget reads it again. */
+    fun pageSaved(workbook: String, page: String) {
+        if (workbook == "main" && page.equals(app.blockseq.android.scratch.SCRATCHPAD, ignoreCase = true)) ScratchpadSync.request(getApplication())
     }
 
     /** Settings → Controls at the bottom (kept in Store; here so screens redraw). */

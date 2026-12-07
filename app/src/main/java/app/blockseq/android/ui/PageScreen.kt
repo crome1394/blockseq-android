@@ -129,7 +129,7 @@ fun PageScreen(model: AppModel, name: String, onOpen: (String) -> Unit, quickNot
     val api = model.api ?: return
     val scope = rememberCoroutineScope()
     val editor = remember(name, model.generation, api) {
-        PageEditor(api, name, model.statuses, model.key, scope, model::handle, model::markSynced)
+        PageEditor(api, name, model.statuses, model.key, scope, model::handle, model::markSynced, model::pageSaved)
     }
     LaunchedEffect(editor) { editor.load() }
     // The screen's own scope is cancelled as it leaves, so the last save runs in the app's.

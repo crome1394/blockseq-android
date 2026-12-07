@@ -757,7 +757,7 @@ private fun QuickNoteSheet(model: AppModel, onOpenDay: () -> Unit, onDone: (adde
                         val api = model.api ?: return@Button
                         busy = true
                         scope.launch {
-                            val editor = app.blockseq.android.editor.PageEditor(api, today, model.statuses, model.key, scope, model::handle, model::markSynced)
+                            val editor = app.blockseq.android.editor.PageEditor(api, today, model.statuses, model.key, scope, model::handle, model::markSynced, model::pageSaved)
                             editor.load()
                             val row = editor.noteRow()
                             editor.setText(row, text.trim())

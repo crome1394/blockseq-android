@@ -53,6 +53,8 @@ class PageEditor(
     private val scope: CoroutineScope,
     private val onUnpaired: (Throwable) -> Unit,
     private val onSynced: () -> Unit = {},
+    /** After each save the server accepted: (workbook, page name). */
+    private val onSaved: (String, String) -> Unit = { _, _ -> },
 ) {
     var root: Node = Node("", "")
         private set
@@ -479,6 +481,7 @@ class PageEditor(
                     if (overwrite) overwriteNext = false
                     lastSaved = System.currentTimeMillis()
                     onSynced()
+                    onSaved(api.workbook, name)
                     error = null
                     if (!saveAgain && edits == sent) dirty = false
                 }
