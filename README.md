@@ -1,6 +1,10 @@
-<p align="center"><img src="docs/icon.svg" width="96" alt="Blockseq icon: three blocks stepping in like an outline"></p>
-
 # Blockseq for Android
+
+<img src="docs/icon.svg" width="96" align="right" alt="">
+
+A native Android app for [Blockseq](https://github.com/crome1394/blockseq),
+the self-hosted, Logseq-style outliner. Read and edit your notes on your
+phone, straight from your own server.
 
 [![Release](https://img.shields.io/github/v/release/crome1394/blockseq-android)](https://github.com/crome1394/blockseq-android/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -9,10 +13,6 @@
 [![Android 10+](https://img.shields.io/badge/android-10%2B-3DDC84?logo=android&logoColor=white)](#install)
 [![Server: Blockseq](https://img.shields.io/badge/server-Blockseq-16213E)](https://github.com/crome1394/blockseq)
 [![No tracking](https://img.shields.io/badge/tracking-none-2ea44f)](ARCHITECTURE.md#privacy)
-
-A native Android app for [Blockseq](https://github.com/crome1394/blockseq),
-the self-hosted, Logseq-style outliner. Read and edit your notes on your
-phone, straight from your own server.
 
 <p align="center"><img src="docs/screenshots/page.png" width="300" alt="A page with tasks, a table and code"></p>
 
