@@ -708,8 +708,8 @@ private fun PageMenuFab(
                 })
                 MenuAction("Take a photo", Icons.Filled.PhotoCamera, "menu-camera", Modifier.clickable(onClick = onCamera))
                 MenuAction("Choose a picture", Icons.Filled.PhotoLibrary, "menu-gallery", Modifier.clickable(onClick = onGallery))
-                if (locked == true) MenuAction("Unlock encrypted blocks", Icons.Filled.Lock, "menu-unlock", Modifier.clickable(onClick = onUnlock), tint = Color(0xFFFFA000))
-                if (locked == false) MenuAction("Lock encrypted blocks", Icons.Filled.LockOpen, "menu-lock", Modifier.clickable(onClick = onLock), tint = Color(0xFF43A047))
+                if (locked == true) MenuAction("Unlock encrypted blocks", Icons.Filled.Lock, "menu-unlock", Modifier.clickable(onClick = onUnlock), tint = Color(0xFF00E676))
+                if (locked == false) MenuAction("Lock encrypted blocks", Icons.Filled.LockOpen, "menu-lock", Modifier.clickable(onClick = onLock), tint = Color(0xFFFF1744))
             }
         }
         androidx.compose.material3.FloatingActionButton(onClick = onToggle, modifier = Modifier.testTag("page-menu")) {
