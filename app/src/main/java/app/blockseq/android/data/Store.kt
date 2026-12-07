@@ -64,6 +64,11 @@ class Store(context: Context) {
         get() = prefs.getInt("week_start", 7)
         set(v) = prefs.edit().putInt("week_start", v).apply()
 
+    /** Minutes between the Scratchpad widget's background syncs; 0 = only when asked (sync button, opening the app). */
+    var widgetSyncMinutes: Int
+        get() = prefs.getInt("widget_sync_minutes", 30)
+        set(v) = prefs.edit().putInt("widget_sync_minutes", v).apply()
+
     /** Connect Tailscale while the app is open and the server is out of reach (mobile data, other Wi-Fi). */
     var autoTailscale: Boolean
         get() = prefs.getBoolean("auto_tailscale", true)

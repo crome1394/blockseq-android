@@ -206,6 +206,17 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                                 }) { Text("Sync now") }
                             }
                             HorizontalDivider()
+                            Section("Sync every")
+                            Text("How often the widget fetches the Scratchpad while the app is closed. The phone may run it late when idle. It also syncs when you open the app, save the page or tap the widget's sync button.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            var interval by remember { mutableStateOf(model.store.widgetSyncMinutes) }
+                            ScratchpadSync.INTERVALS.forEach { (value, label) ->
+                                val pick = { interval = value; model.store.widgetSyncMinutes = value; ScratchpadSync.schedule(context) }
+                                Row(Modifier.fillMaxWidth().clickable(onClick = pick).testTag("widget-sync-$value"), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = interval == value, onClick = pick)
+                                    Text(label)
+                                }
+                            }
+                            HorizontalDivider()
                             var look by remember { mutableStateOf(WidgetPrefs.load(context)) }
                             WidgetLookEditor(look) {
                                 look = it

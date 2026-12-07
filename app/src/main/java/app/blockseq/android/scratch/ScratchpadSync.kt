@@ -128,12 +128,24 @@ object ScratchpadSync {
         WorkManager.getInstance(context).enqueueUniqueWork("scratchpad-sync", ExistingWorkPolicy.REPLACE, work)
     }
 
-    /** Refresh the widget every 30 minutes while it is on the home screen. */
+    /** Choices for Settings → Widget: minutes between syncs (WorkManager's least is 15), 0 = off. */
+    val INTERVALS = listOf(15 to "15 minutes", 30 to "30 minutes", 60 to "1 hour", 120 to "2 hours", 240 to "4 hours", 0 to "Only when asked")
+
+    /**
+     * Sync in the background at the interval set in Settings while a widget is
+     * on the home screen. Android may run it later than due when the phone is
+     * idle. Call again after the setting changes.
+     */
     fun schedule(context: Context) {
-        val work = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES)
+        val minutes = Store(context).widgetSyncMinutes
+        val widgets = android.appwidget.AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(android.content.ComponentName(context, ScratchpadWidgetReceiver::class.java))
+        if (minutes <= 0 || widgets.isEmpty()) return unschedule(context)
+        val work = PeriodicWorkRequestBuilder<SyncWorker>(minutes.coerceAtLeast(15).toLong(), TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork("scratchpad-refresh", ExistingPeriodicWorkPolicy.KEEP, work)
+        // UPDATE: a changed interval replaces the old one (KEEP would ignore it).
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("scratchpad-refresh", ExistingPeriodicWorkPolicy.UPDATE, work)
     }
 
     fun unschedule(context: Context) {

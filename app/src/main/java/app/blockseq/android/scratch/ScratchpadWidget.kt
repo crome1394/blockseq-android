@@ -294,6 +294,12 @@ class ScratchpadWidgetReceiver : GlanceAppWidgetReceiver() {
         ScratchpadSync.request(context)
     }
 
+    // Also when a widget is added or the phone restarts: the interval may have changed with no widget around.
+    override fun onUpdate(context: Context, appWidgetManager: android.appwidget.AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        ScratchpadSync.schedule(context)
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         ScratchpadSync.unschedule(context)
