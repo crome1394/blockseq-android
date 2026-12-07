@@ -5,6 +5,10 @@ with the short commit hash it comes from.
 
 ## Unreleased
 
+### Changed
+
+- Widget: the padlock button is gone; encrypted rows still say whether the app is unlocked. (`f1a99ed`)
+
 ### Added
 
 - Settings → Security → Unlock with fingerprint: unlock encrypted blocks with a fingerprint instead of the password. The key is kept sealed by the phone's secure hardware and opens only with a strong fingerprint match (not the phone's PIN). Adding a fingerprint, changing the encryption password or unpairing turns it off. Off by default. (`45b45b6`)
