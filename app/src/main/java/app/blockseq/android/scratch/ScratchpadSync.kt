@@ -45,6 +45,7 @@ object ScratchpadSync {
         val ok = try {
             tailscale.ensure(background = !AutoTailscale.appVisible)
             var done = false
+            uploadPhotos(context, api)
             repeat(MAX_TRIES) {
                 if (done) return@repeat
                 val state = ScratchpadStore.load(context)
@@ -98,24 +99,54 @@ object ScratchpadSync {
         }
     }
 
+    /** Uploads the photos of waiting notes and puts each in its note's text; a failure stops the sync (tried again later). */
+    private suspend fun uploadPhotos(context: Context, api: Api) {
+        for (p in ScratchpadStore.load(context).pending.filter { it.photo != null }) {
+            val f = File(ScratchpadStore.photoDir(context), p.photo!!)
+            val md = if (f.exists()) {
+                val name = "photo_${p.createdAt}.jpg"
+                val path = api.uploadAsset(f.readBytes(), name, "image/jpeg")
+                // Quarter size in the web app, as for photos added in the app's editor.
+                "![${name.substringBeforeLast('.')}]($path){:size \"quarter\"}"
+            } else null
+            ScratchpadStore.update(context) { s -> s.copy(pending = s.pending.map { if (it.id == p.id) it.copy(content = md?.let { m -> withPicture(it.content, m) } ?: it.content, photo = null) else it }) }
+            f.delete()
+        }
+    }
+
     /** Small copies of the pictures on the page, for the widget (at most 12, 480 px wide). */
     private suspend fun thumbnails(context: Context, api: Api, rows: List<ScratchRow>) {
         val dir = ScratchpadStore.imageDir(context)
         val wanted = rows.flatMap { r -> parts(r.content).filterIsInstance<Part.Image>().map { it.src } }.filter { it.contains("assets/") }.distinct().takeLast(12)
-        val names = wanted.map { thumbName(it) }.toSet()
+        // Thumbnails of photos still waiting to be sent stay too.
+        val names = wanted.map { thumbName(it) }.toSet() + ScratchpadStore.load(context).pending.filter { it.photo != null }.map { ScratchpadStore.pendingThumb(it.id) }
         dir.listFiles()?.filter { it.name !in names }?.forEach { it.delete() }
         for (src in wanted) {
             val f = File(dir, thumbName(src))
             if (f.exists()) continue
             val bytes = runCatching { api.asset(src) }.getOrNull() ?: continue
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / sample > 960) sample *= 2
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: continue
-            val scaled = if (bmp.width > 480) Bitmap.createScaledBitmap(bmp, 480, bmp.height * 480 / bmp.width, true) else bmp
-            f.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            writeThumb(bytes, f)
         }
+    }
+
+    /** A picture at most 480 px wide, upright (phone photos are often stored sideways with an EXIF turn), as a JPEG in [f]. */
+    fun writeThumb(bytes: ByteArray, f: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 960) sample *= 2
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
+        var scaled = if (bmp.width > 480) Bitmap.createScaledBitmap(bmp, 480, bmp.height * 480 / bmp.width, true) else bmp
+        val turn = runCatching {
+            when (android.media.ExifInterface(bytes.inputStream()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        }.getOrDefault(0)
+        if (turn != 0) scaled = Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, android.graphics.Matrix().apply { postRotate(turn.toFloat()) }, true)
+        f.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
     }
 
     fun thumbName(src: String) = src.substringAfterLast('/').substringBeforeLast('.') + ".jpg"

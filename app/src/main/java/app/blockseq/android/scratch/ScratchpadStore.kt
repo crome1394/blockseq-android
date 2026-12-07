@@ -21,7 +21,15 @@ data class PendingNote(
     val createdAt: Long,
     /** The day's date row (`[[Nov 13th, 2026]]`) the note goes under; null for a top-level row. */
     val day: String? = null,
-)
+    /** A photo not uploaded yet: its file in [ScratchpadStore.photoDir]. Uploaded first on the next sync. */
+    val photo: String? = null,
+) {
+    /** The text as the widget shows it before it is sent: a waiting photo shows its thumbnail. */
+    fun shown(): String = if (photo == null) content else withPicture(content, "![photo](pending/${ScratchpadStore.pendingThumb(id)})")
+}
+
+/** The note's text and a picture's markdown below it (or the picture alone). */
+fun withPicture(text: String, picture: String) = listOf(text.trim(), picture).filter { it.isNotBlank() }.joinToString("\n")
 
 @Serializable
 data class ScratchState(
@@ -58,14 +66,30 @@ object ScratchpadStore {
     }
 
     /**
-     * Queues a note to go under today's date row (`[[Nov 13th, 2026]]`, a link
-     * to the day's journal), which is made when the day's first note is sent.
+     * Queues a note to go under [date]'s date row (`[[Nov 13th, 2026]]`, a link
+     * to the day's journal), which is made when the day's first note is sent;
+     * with no date, as a top-level row of its own. A [photo] (a JPEG, moved
+     * into the app's files) is uploaded on the next sync and shown below the
+     * text; until then the widget shows a thumbnail made here.
      */
-    fun add(context: Context, text: String): PendingNote {
-        val note = PendingNote(java.util.UUID.randomUUID().toString(), text.trim(), System.currentTimeMillis(), day = "[[${journalName(LocalDate.now())}]]")
+    fun add(context: Context, text: String, date: LocalDate? = LocalDate.now(), photo: File? = null): PendingNote {
+        val id = java.util.UUID.randomUUID().toString()
+        val kept = photo?.let { src ->
+            val dest = File(photoDir(context), "$id.jpg")
+            if (!src.renameTo(dest)) { src.copyTo(dest, overwrite = true); src.delete() }
+            runCatching { ScratchpadSync.writeThumb(dest.readBytes(), File(imageDir(context), pendingThumb(id))) }
+            dest.name
+        }
+        val note = PendingNote(id, text.trim(), System.currentTimeMillis(), day = date?.let { "[[${journalName(it)}]]" }, photo = kept)
         update(context) { s -> s.copy(pending = s.pending + note) }
         return note
     }
+
+    /** Photos added from the widget, kept until uploaded (app files, not the cache, so they survive until then). */
+    fun photoDir(context: Context) = File(context.filesDir, "scratch-photos").apply { mkdirs() }
+
+    /** The widget's thumbnail of a waiting photo, in [imageDir] (removed by the first sync after it is sent). */
+    fun pendingThumb(id: String) = "pending-$id.jpg"
 
     /** Where picture thumbnails for the widget are kept. */
     fun imageDir(context: Context) = File(context.filesDir, "scratch-img").apply { mkdirs() }

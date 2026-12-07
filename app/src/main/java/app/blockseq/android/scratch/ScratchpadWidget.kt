@@ -74,7 +74,7 @@ internal fun widgetLines(state: ScratchState, newestFirst: Boolean): List<Line> 
     // Rows as synced plus notes not sent yet; each top-level row keeps its children with it.
     // The page as it will be once the waiting notes are sent (each under its day).
     val waitingIds = state.pending.map { it.id }.toSet()
-    val merged = withPending(state.rows.map { app.blockseq.android.outline.Block(it.id, it.parent, it.content) }, state.pending)
+    val merged = withPending(state.rows.map { app.blockseq.android.outline.Block(it.id, it.parent, it.content) }, state.pending.map { it.copy(content = it.shown()) })
     val depthOf = HashMap<String, Int>()
     val groups = mutableListOf<MutableList<Line.Note>>()
     merged.forEach { b ->

@@ -49,4 +49,18 @@ class ScratchpadTest {
             widgetLines(ScratchState(rows), newestFirst = true).map(::show),
         )
     }
+
+    @Test fun noDateIsARowOfItsOwn() {
+        val page = listOf(Block("a", null, d12), Block("b", "a", "Under the day"))
+        val out = withPending(page, listOf(PendingNote("n1", "Loose", 0, day = null)))
+        assertEquals(listOf("a", "b", "n1"), out.map { it.id })
+        assertEquals(null, out.last().parentId)
+    }
+
+    @Test fun waitingPhotoShowsItsThumbnail() {
+        val p = PendingNote("n1", "Look", 0, d13, photo = "n1.jpg")
+        assertEquals("Look\n![photo](pending/pending-n1.jpg)", p.shown())
+        assertEquals("![photo](pending/pending-n1.jpg)", p.copy(content = "").shown())
+        assertEquals("Look", p.copy(photo = null).shown())
+    }
 }
