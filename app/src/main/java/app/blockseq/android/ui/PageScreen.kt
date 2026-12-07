@@ -313,6 +313,10 @@ fun PageScreen(model: AppModel, name: String, onOpen: (String) -> Unit, quickNot
                     }
                 },
                 navigationIcon = { IconButton(onClick = { stopEdit(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                // The same padlock as the home screen's, top right; locking saves first, as the page menu does.
+                actions = {
+                    if (model.setup != null) LockButton(model.key != null, onLock = { editing = null; scope.launch { editor.save(); model.lock() } }, onUnlock = { unlocking = true })
+                },
             )
         },
         bottomBar = {
