@@ -19,6 +19,7 @@ Nothing is cached on the phone between launches except the pairing.
 | `outline/Outline.kt` | The block tree, its flat API form, managed properties, the outline text format |
 | `outline/Tasks.kt` | Task statuses (`TODO`, `DONE`, …), matching the web app |
 | `crypto/BlockCrypto.kt` | `#Encrypted` blocks: PBKDF2 + AES-256-GCM, byte-compatible with the web app |
+| `crypto/FingerprintUnlock.kt` | Optional fingerprint unlock: the content key sealed by a biometric-bound Keystore key ([below](#encrypted-blocks)) |
 | `editor/PageEditor.kt` | One page being edited: edits, autosave with the version check, conflicts, sealing |
 | `render/Markdown.kt` | Inline Markdown to styled, tappable text; a block split into parts |
 | `render/BlockView.kt` | Drawing one block: task badge, text, code, tables, tips, images |
@@ -61,6 +62,9 @@ The same model as the web editor:
 - Live updates (`GET /api/events`) reload an open page when another device
   saves it, unless this phone has unsaved changes (the next save reports the
   conflict instead).
+- Pull down on a page to fetch it again: the block being typed is saved
+  first, and the page is not reloaded while a change is still unsaved
+  (offline, or a conflict). On the Scratchpad it also asks the widget to sync.
 - Task status taps in the task list use `PUT /api/block` with the text the
   app last saw, so a task changed elsewhere is not overwritten. They are sent
   one at a time, and a changed task stays in the list for 6 seconds with its
@@ -155,8 +159,8 @@ The only part that works offline: the page **Scratchpad** in Main.
 | Piece | Role |
 |---|---|
 | `scratch/ScratchpadStore.kt` | The phone's copy (`files/scratchpad.json`): rows as last synced, notes waiting to be sent, last sync time or error; thumbnails in `files/scratch-img/` |
-| `scratch/ScratchpadSync.kt` | Reads the page, appends waiting notes as new top-level rows and saves with the version check (on a conflict: read again, append again, up to 4 tries, so nothing on the server is overwritten); caches rows and up to 12 thumbnails (480 px) |
-| `SyncWorker` (WorkManager) | Runs a sync as soon as there is a network after a note is added (retrying with backoff), when the app opens with notes waiting, and every 30 minutes while a widget exists |
+| `scratch/ScratchpadSync.kt` | Uploads waiting photos first, then reads the page, adds waiting notes (`withPending`) and saves with the version check (on a conflict: read again, add again, up to 4 tries, so nothing on the server is overwritten); caches rows and up to 12 thumbnails (480 px, turned upright by their EXIF orientation). Connects Tailscale for the sync when the server is out of reach ([below](#tailscale)) |
+| `SyncWorker` (WorkManager) | Runs a sync as soon as there is a network after a note is added (retrying with backoff), whenever the app opens, after the Scratchpad is saved or pulled in the app, and on the schedule in Settings → Widget → Sync every (15 min to 4 h, default 30 min, or only when asked) while a widget exists. The widget shows the last sync as a clock time, since it is only redrawn on a sync |
 | `scratch/ScratchpadWidget.kt` (Glance) | Draws the copy: newest or oldest first, a heading per day and the time on a small line, encrypted rows as their own text plus a 🔒 line (the key never reaches the widget), pictures, ⏳ for waiting notes, Sync and + buttons, a "Synced" time with the page name at the top right; the Blockseq title opens the app's home screen (`MainActivity.OPEN_HOME`), a row opens the page. `#tags` keep the app's colour per tag (`tagColors`, dark or light set from the widget's text colour): Glance `Text` can't colour part of a string, so text with tags is a `TextView` (`res/layout/widget_rich_text.xml`, through `AndroidRemoteViews`) with colour spans. Redrawn through a revision key in each widget's state |
 | `scratch/QuickAddActivity.kt` | The +: a card over the home screen with a day button (today, another day, or no date) and a camera button; queued at once; `withPending` puts each note as the last child of its day's top-level date row `[[Nov 13th, 2026]]` (made if missing), or as a top-level row with no date, both when sending and when drawing waiting notes. A photo is kept in `files/scratch-photos` until the next sync uploads it (before the notes are sent) and puts it below the note's text; until then the widget shows a thumbnail made at once (`pending-<id>.jpg`) |
 | `scratch/WidgetPrefs.kt` | The look, shared by every widget: background (with alpha), text colour, order, buttons top or bottom |
@@ -176,6 +180,13 @@ repo:
 - Unlocking (about 1.8 s on a Pixel 9) keeps the key in memory only, until
   *Lock* or the app closes. Pages decrypt their blobs after loading, nested
   blobs too.
+- Fingerprint unlock (Settings → Security, off by default) keeps the content
+  key on the phone, encrypted with an AES-GCM key in the Android Keystore
+  (StrongBox when there is one) that needs a strong-biometric match for every
+  use: no grace period, no fallback to the phone's PIN (the password field
+  is the fallback). The key is checked against the server's key check after
+  each unlock. Enrolling a fingerprint destroys the Keystore key; that, a
+  changed encryption password, or unpairing turns fingerprint unlock off.
 - Before every save, encrypted blocks are sealed innermost first; unchanged
   children keep their old blob.
 
@@ -210,15 +221,20 @@ dropped in two cases:
 
 Only a connection the app made is ever disconnected.
 
-The key in the left pane (`TailscaleItem`, hidden with Settings → General →
-**Show Tailscale button**) shows the VPN state and connects or disconnects by
+The key along the top, left of the padlock (`TailscaleButton`: blue
+connected, amber connecting, grey off), and the one in the left pane
+(`TailscaleItem`), both hidden with Settings → General → **Show Tailscale
+button**, shows the VPN state and connects or disconnects by
 hand (`AutoTailscale.toggle`). What it does is the user's: a connection made
 with it is left alone like one made in Tailscale, and after turning Tailscale
 off with it the app doesn't turn it back on until the app is opened again or
 the phone joins a Wi-Fi network.
 
-The widget's background sync doesn't connect Tailscale; its queued notes go
-out the next time the app opens.
+The widget's sync (background or its sync button) runs the same `ensure()`
+with the app closed. Android blocks starting another app's screen from the
+background without an error, so it sends `CONNECT_VPN` straight to
+Tailscale's broadcast receiver, and after the sync sets the same 30 s
+disconnect alarm (not while the app is open).
 
 ## Privacy
 
@@ -229,6 +245,6 @@ only to `localhost`, for testing through `adb reverse`.
 
 ## Not done yet
 
-Offline reading, a home-screen widget or share target for quick capture,
+Offline reading (beyond the Scratchpad widget), a share target for quick capture,
 files other than pictures, page history, rendering maths (shown as
 source for now), and creating or renaming pages and workbooks.

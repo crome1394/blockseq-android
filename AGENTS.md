@@ -84,7 +84,9 @@ instead; that build can't update, or be updated by, a released one.
 
 **Encrypted blocks**
 - Plaintext of `#Encrypted` children must never be sent to the server,
-  logged, or stored on the phone. The key lives in memory only.
+  logged, or stored on the phone. The key lives in memory only, except with
+  fingerprint unlock on: then it is stored only sealed by the
+  biometric-bound Keystore key in `crypto/FingerprintUnlock.kt`.
 - `crypto/BlockCrypto.kt` and `outline/Outline.kt` must stay byte-compatible
   with `web/js/crypto.js`, `render.js` (`splitProps`, `joinProps`,
   `parseOutline`) and `editor.js` (`subtreeMarkdown`). Change them only with a
