@@ -140,15 +140,20 @@ sealed interface Part {
     data class Maths(val tex: String) : Part
     data class Table(val rows: List<List<String>>) : Part
     data class Admonition(val kind: String, val text: String) : Part
-    data class Image(val alt: String, val src: String) : Part
+    /** [size]: the web app's `{:size "…"}` (original, half, quarter, small = very small), or null for fit to width. */
+    data class Image(val alt: String, val src: String, val size: String? = null) : Part
     /** A horizontal line: `---`, `***` or `___` on a line of its own. */
     data object Rule : Part
 }
 
 private val RULE_LINE = Regex("""^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$""")
 
-private val IMAGE = Regex("""^!\[([^\]\n]*)\]\(([^)\s]+)\)(?:\{[^}\n]*\})?\s*$""")
-private val INLINE_IMAGE = Regex("""!\[([^\]\n]*)\]\(([^)\s]+)\)(?:\{[^}\n]*\})?""")
+private val IMAGE = Regex("""^!\[([^\]\n]*)\]\(([^)\s]+)\)(\{[^}\n]*\})?\s*$""")
+private val INLINE_IMAGE = Regex("""!\[([^\]\n]*)\]\(([^)\s]+)\)(\{[^}\n]*\})?""")
+private val IMAGE_SIZE = Regex(""":size\s+"?(original|half|quarter|small)"?""")
+
+/** A picture from an image match: alt, path, and the size from its `{…}` (as the web app's imageSize). */
+private fun imagePart(m: MatchResult) = Part.Image(m.groupValues[1], m.groupValues[2], IMAGE_SIZE.find(m.groupValues[3])?.groupValues?.get(1))
 private val HEADING = Regex("^(#{1,6}) (.*)$")
 private val ADMONITION = Regex("""^#\+BEGIN_(\w+)\s*$""", RegexOption.IGNORE_CASE)
 
@@ -211,8 +216,7 @@ fun parts(content: String): List<Part> {
             RULE_LINE.matches(line) -> { flush(); out += Part.Rule }
             IMAGE.matches(t) -> {
                 flush()
-                val m = IMAGE.find(t)!!
-                out += Part.Image(m.groupValues[1], m.groupValues[2])
+                out += imagePart(IMAGE.find(t)!!)
             }
             HEADING.matches(line) -> {
                 flush()
@@ -231,7 +235,7 @@ fun parts(content: String): List<Part> {
                     val before = rest.substring(0, m.range.first)
                     if (before.isNotBlank()) para += before
                     flush()
-                    out += Part.Image(m.groupValues[1], m.groupValues[2])
+                    out += imagePart(m)
                     rest = rest.substring(m.range.last + 1)
                 }
                 if (rest.isNotBlank()) para += rest

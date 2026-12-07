@@ -106,8 +106,7 @@ object ScratchpadSync {
             val md = if (f.exists()) {
                 val name = "photo_${p.createdAt}.jpg"
                 val path = api.uploadAsset(f.readBytes(), name, "image/jpeg")
-                // Quarter size in the web app, as for photos added in the app's editor.
-                "![${name.substringBeforeLast('.')}]($path){:size \"quarter\"}"
+                "![${name.substringBeforeLast('.')}]($path){:size \"$PHOTO_SIZE\"}"
             } else null
             ScratchpadStore.update(context) { s -> s.copy(pending = s.pending.map { if (it.id == p.id) it.copy(content = md?.let { m -> withPicture(it.content, m) } ?: it.content, photo = null) else it }) }
             f.delete()

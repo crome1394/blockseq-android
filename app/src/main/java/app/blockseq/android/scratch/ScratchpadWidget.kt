@@ -197,7 +197,9 @@ class ScratchpadWidget : GlanceAppWidget() {
                     is Part.Image -> {
                         val f = File(images, ScratchpadSync.thumbName(part.src))
                         val bmp = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
-                        if (bmp != null) Image(ImageProvider(bmp), part.alt, modifier = GlanceModifier.fillMaxWidth().cornerRadius(8.dp).padding(vertical = 2.dp))
+                        // Very small ({:size "small"}) is 96 wide, as in the web app; other pictures fill the width.
+                        val sized = if (part.size == "small" && bmp != null) GlanceModifier.width(SMALL_PICTURE.dp).height((SMALL_PICTURE * bmp.height / bmp.width.coerceAtLeast(1)).dp) else GlanceModifier.fillMaxWidth()
+                        if (bmp != null) Image(ImageProvider(bmp), part.alt, modifier = sized.cornerRadius(8.dp).padding(vertical = 2.dp))
                         else Text("🖼 ${part.alt.ifEmpty { "picture" }}", style = TextStyle(color = dim, fontSize = 13.sp))
                     }
                     is Part.Rule -> androidx.glance.layout.Box(GlanceModifier.fillMaxWidth().height(1.dp).background(dim)) {}
@@ -250,6 +252,9 @@ class ScratchpadWidget : GlanceAppWidget() {
             out.append(plain(markdown.substring(at)))
             return out
         }
+
+        /** The width of a very small picture ({:size "small"}), as the web app's 96 px. */
+        private const val SMALL_PICTURE = 96
 
         /** Redraws every Scratchpad widget with the phone's current copy. */
         suspend fun refresh(context: Context) {

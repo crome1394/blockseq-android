@@ -25,8 +25,11 @@ data class PendingNote(
     val photo: String? = null,
 ) {
     /** The text as the widget shows it before it is sent: a waiting photo shows its thumbnail. */
-    fun shown(): String = if (photo == null) content else withPicture(content, "![photo](pending/${ScratchpadStore.pendingThumb(id)})")
+    fun shown(): String = if (photo == null) content else withPicture(content, "![photo](pending/${ScratchpadStore.pendingThumb(id)}){:size \"$PHOTO_SIZE\"}")
 }
+
+/** Photos added with the widget's + show very small (the web app's "Very small", 96 px wide); change the size there. */
+const val PHOTO_SIZE = "small"
 
 /** The note's text and a picture's markdown below it (or the picture alone). */
 fun withPicture(text: String, picture: String) = listOf(text.trim(), picture).filter { it.isNotBlank() }.joinToString("\n")

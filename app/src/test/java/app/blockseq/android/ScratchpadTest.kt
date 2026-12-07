@@ -59,8 +59,15 @@ class ScratchpadTest {
 
     @Test fun waitingPhotoShowsItsThumbnail() {
         val p = PendingNote("n1", "Look", 0, d13, photo = "n1.jpg")
-        assertEquals("Look\n![photo](pending/pending-n1.jpg)", p.shown())
-        assertEquals("![photo](pending/pending-n1.jpg)", p.copy(content = "").shown())
+        assertEquals("Look\n![photo](pending/pending-n1.jpg){:size \"small\"}", p.shown())
+        assertEquals("![photo](pending/pending-n1.jpg){:size \"small\"}", p.copy(content = "").shown())
         assertEquals("Look", p.copy(photo = null).shown())
+    }
+
+    @Test fun pictureSizeIsKept() {
+        val img = app.blockseq.android.render.parts("![p](../assets/p.jpg){:size \"small\"}").single() as app.blockseq.android.render.Part.Image
+        assertEquals("small" to "../assets/p.jpg", img.size to img.src)
+        val plain = app.blockseq.android.render.parts("Text ![p](../assets/q.jpg) more").filterIsInstance<app.blockseq.android.render.Part.Image>().single()
+        assertEquals(null, plain.size)
     }
 }

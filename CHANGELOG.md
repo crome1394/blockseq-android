@@ -15,7 +15,7 @@ with the short commit hash it comes from.
 
 ### Added
 
-- Widget +: a small day button under the note (Today; tap to pick another day, or No date for a row of its own) and a camera button. A photo is kept on the phone and uploaded on the next sync, so it works offline; the widget shows it at once. Widget thumbnails of phone photos are now upright. (`7fef4e0`)
+- Widget +: a small day button under the note (Today; tap to pick another day, or No date for a row of its own) and a camera button. Photos go in at Very small (96 px wide, as the web app's size), and the widget shows Very small pictures at that size too. A photo is kept on the phone and uploaded on the next sync, so it works offline; the widget shows it at once. Widget thumbnails of phone photos are now upright. (`7fef4e0`)
 - Settings → Security → Unlock with fingerprint: unlock encrypted blocks with a fingerprint instead of the password. The key is kept sealed by the phone's secure hardware and opens only with a strong fingerprint match (not the phone's PIN). Adding a fingerprint, changing the encryption password or unpairing turns it off. Off by default. (`45b45b6`)
 - Settings → Widget → Sync every: how often the Scratchpad widget syncs while the app is closed (15 minutes to 4 hours, or only when asked). (`9fc40f4`)
 
