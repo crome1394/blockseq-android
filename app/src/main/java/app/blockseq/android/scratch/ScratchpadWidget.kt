@@ -111,8 +111,8 @@ internal fun widgetLines(state: ScratchState, newestFirst: Boolean): List<Line> 
 /**
  * The Scratchpad on the home screen: the page's rows (newest first unless the
  * widget is set otherwise), pictures as thumbnails, notes still waiting to be
- * sent marked ⏳, and buttons to open the app, sync and add a note (+). Read
- * only; tap a row or the title to open the page in the app. Works offline
+ * sent marked ⏳, sync and + buttons, and a Blockseq title that opens the
+ * app's home screen. Read only; tap a row to open the page in the app. Works offline
  * from the phone's copy.
  */
 class ScratchpadWidget : GlanceAppWidget() {
@@ -140,13 +140,10 @@ class ScratchpadWidget : GlanceAppWidget() {
         @Composable
         fun Buttons() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(SCRATCHPAD, style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight().clickable(open))
+                // The app's home screen, not the Scratchpad (a row opens that).
+                val home = actionStartActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_HOME, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                Text("Blockseq", style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight().clickable(home))
                 Spacer(GlanceModifier.width(10.dp))
-                // The app as you left it (like its launcher icon), not the Scratchpad.
-                context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
-                    Image(ImageProvider(R.drawable.ic_widget_open), "Open Blockseq", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionStartActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))))
-                    Spacer(GlanceModifier.width(10.dp))
-                }
                 Image(ImageProvider(R.drawable.ic_widget_sync), "Sync", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionRunCallback<SyncNow>()))
                 Spacer(GlanceModifier.width(10.dp))
                 Image(ImageProvider(R.drawable.ic_widget_add), "Add a note", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionStartActivity(Intent(context, QuickAddActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))))
@@ -156,7 +153,7 @@ class ScratchpadWidget : GlanceAppWidget() {
             if (!look.buttonsBottom) Buttons()
             val status = buildList {
                 if (state.pending.isNotEmpty()) add("⏳ ${state.pending.size} waiting")
-                state.error?.let { add(it) } ?: state.lastSync?.let { add("synced ${syncedAt(it)}") }
+                state.error?.let { add(it) } ?: state.lastSync?.let { add("Scratchpad Synced ${syncedAt(it)}") }
             }.joinToString(" · ")
             if (status.isNotEmpty()) Text(status, style = TextStyle(color = dim, fontSize = 11.sp), maxLines = 1)
             Spacer(GlanceModifier.height(6.dp))

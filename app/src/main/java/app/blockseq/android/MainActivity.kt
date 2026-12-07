@@ -30,10 +30,13 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     /** A page to open on start (the widget opens the Scratchpad). */
     private var openPage by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Bumped to go back to the home screen (the widget's Blockseq title). */
+    private var goHome by androidx.compose.runtime.mutableStateOf(0)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         openPage = intent.getStringExtra(OPEN_PAGE)
+        if (intent.getBooleanExtra(OPEN_HOME, false)) goHome++
     }
 
     override fun onStart() {
@@ -51,6 +54,8 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
 
     companion object {
         const val OPEN_PAGE = "open_page"
+        /** Open the home screen, whatever page the app was left on. */
+        const val OPEN_HOME = "open_home"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +79,9 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         val open: (String) -> Unit = { name -> nav.navigate("page/" + Uri.encode(name)) }
                         androidx.compose.runtime.LaunchedEffect(openPage) {
                             openPage?.let { open(it); openPage = null }
+                        }
+                        androidx.compose.runtime.LaunchedEffect(goHome) {
+                            if (goHome > 0) nav.popBackStack("home", inclusive = false)
                         }
                         NavHost(nav, startDestination = "home") {
                             composable("home") {
