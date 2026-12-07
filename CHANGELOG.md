@@ -7,13 +7,13 @@ with the short commit hash it comes from.
 
 ### Changed
 
+- Widget: the title reads **Blockseq** and opens the app's home screen; rows still open the Scratchpad. The status line reads "Scratchpad Synced 13:29". (`08b2c6a`)
 - Widget: the padlock button is gone; encrypted rows still say whether the app is unlocked. (`f1a99ed`)
 
 ### Added
 
 - Settings → Security → Unlock with fingerprint: unlock encrypted blocks with a fingerprint instead of the password. The key is kept sealed by the phone's secure hardware and opens only with a strong fingerprint match (not the phone's PIN). Adding a fingerprint, changing the encryption password or unpairing turns it off. Off by default. (`45b45b6`)
 - Settings → Widget → Sync every: how often the Scratchpad widget syncs while the app is closed (15 minutes to 4 hours, or only when asked). (`9fc40f4`)
-- Widget: a home button opens the app where you left it; the title still opens the Scratchpad. (`152077e`)
 
 ### Fixed
 
