@@ -142,7 +142,12 @@ class ScratchpadWidget : GlanceAppWidget() {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // The app's home screen, not the Scratchpad (a row opens that).
                 val home = actionStartActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_HOME, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-                Text("Blockseq", style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight().clickable(home))
+                // The app icon, small, then the name; both open the home screen.
+                Row(GlanceModifier.defaultWeight().clickable(home), verticalAlignment = Alignment.CenterVertically) {
+                    Image(ImageProvider(R.drawable.ic_widget_logo), null, modifier = GlanceModifier.size(18.dp))
+                    Spacer(GlanceModifier.width(6.dp))
+                    Text("Blockseq", style = TextStyle(color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                }
                 Spacer(GlanceModifier.width(10.dp))
                 Image(ImageProvider(R.drawable.ic_widget_sync), "Sync", colorFilter = ColorFilter.tint(fg), modifier = GlanceModifier.size(28.dp).padding(2.dp).clickable(actionRunCallback<SyncNow>()))
                 Spacer(GlanceModifier.width(10.dp))
