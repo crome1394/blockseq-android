@@ -1,7 +1,11 @@
 package app.blockseq.android
 
 import app.blockseq.android.outline.Block
+import app.blockseq.android.scratch.Line
 import app.blockseq.android.scratch.PendingNote
+import app.blockseq.android.scratch.ScratchRow
+import app.blockseq.android.scratch.ScratchState
+import app.blockseq.android.scratch.widgetLines
 import app.blockseq.android.scratch.withPending
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -26,5 +30,23 @@ class ScratchpadTest {
         val a = withPending(emptyList(), listOf(note("n1", "x", d13)))
         val b = withPending(emptyList(), listOf(note("n1", "x", d13)))
         assertEquals(a, b)
+    }
+
+    @Test fun treeAfterADayIsNotPartOfIt() {
+        val rows = listOf(
+            ScratchRow("a", d12), ScratchRow("b", "Under the day", 1, "a"),
+            ScratchRow("x", "Separate tree"), ScratchRow("y", "its child", 1, "x"),
+            ScratchRow("c", d13), ScratchRow("d", "Next day", 1, "c"),
+        )
+        fun show(l: Line) = when (l) { is Line.Day -> "# ${l.day}"; Line.Undated -> "---"; is Line.Note -> "  ".repeat(l.depth) + l.content }
+        assertEquals(
+            listOf("# Nov 12th, 2026", "Under the day", "---", "Separate tree", "  its child", "# Nov 13th, 2026", "Next day"),
+            widgetLines(ScratchState(rows), newestFirst = false).map(::show),
+        )
+        // Newest first: the undated tree sits between the days, still under no heading.
+        assertEquals(
+            listOf("# Nov 13th, 2026", "Next day", "---", "Separate tree", "  its child", "# Nov 12th, 2026", "Under the day"),
+            widgetLines(ScratchState(rows), newestFirst = true).map(::show),
+        )
     }
 }

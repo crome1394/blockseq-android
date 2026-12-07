@@ -62,16 +62,58 @@ object WidgetLook {
 }
 
 /** One line of the widget: a day heading, or a row. */
-private sealed interface Line {
+internal sealed interface Line {
     data class Day(val day: String) : Line
+    /** Ends the day above: the rows after it belong to no date. */
+    data object Undated : Line
     data class Note(val content: String, val depth: Int, val waiting: Boolean) : Line
+}
+
+/** The widget's lines for [state]: day headings, notes, and breaks before rows that belong to no day. */
+internal fun widgetLines(state: ScratchState, newestFirst: Boolean): List<Line> {
+    // Rows as synced plus notes not sent yet; each top-level row keeps its children with it.
+    // The page as it will be once the waiting notes are sent (each under its day).
+    val waitingIds = state.pending.map { it.id }.toSet()
+    val merged = withPending(state.rows.map { app.blockseq.android.outline.Block(it.id, it.parent, it.content) }, state.pending)
+    val depthOf = HashMap<String, Int>()
+    val groups = mutableListOf<MutableList<Line.Note>>()
+    merged.forEach { b ->
+        val d = b.parentId?.let { (depthOf[it] ?: 0) + 1 } ?: 0
+        depthOf[b.id] = d
+        val line = Line.Note(b.content, d, b.id in waitingIds)
+        if (d == 0 || groups.isEmpty()) groups += mutableListOf(line) else groups.last() += line
+    }
+    // Days in page order: a date row alone ([[Nov 13th, 2026]]) starts a day and
+    // becomes its heading, with its children as the day's notes; older rows carry
+    // the date at their start. A top-level tree with no date of its own belongs to
+    // no day, even right after one: it starts an undated section (no heading).
+    val days = mutableListOf<Pair<String?, MutableList<List<Line.Note>>>>()
+    for (g in groups) {
+        val s = ScratchpadWidget.splitStamp(shownText(g.first().content))
+        val dateRow = s.day != null && s.body.isBlank()
+        if (days.isEmpty() || s.day != days.last().first) days += s.day to mutableListOf()
+        if (!dateRow) days.last().second += g
+        else {
+            // A date row's children are that day's notes, shown one level up under the heading.
+            val kids = g.drop(1).map { it.copy(depth = it.depth - 1) }
+            kids.forEach { k -> if (k.depth == 0 || days.last().second.isEmpty()) days.last().second += listOf(k) else days.last().second[days.last().second.lastIndex] = days.last().second.last() + k }
+        }
+    }
+    return buildList {
+        for ((day, gs) in if (newestFirst) days.reversed() else days) {
+            if (gs.isEmpty()) continue
+            if (day != null) add(Line.Day(day)) else if (isNotEmpty()) add(Line.Undated)
+            (if (newestFirst) gs.reversed() else gs).forEach { addAll(it) }
+        }
+    }
 }
 
 /**
  * The Scratchpad on the home screen: the page's rows (newest first unless the
  * widget is set otherwise), pictures as thumbnails, notes still waiting to be
  * sent marked ⏳, and buttons to open the app, sync and add a note (+). Read
- * only; tap a row or the title to open the page in the app. Works offline from the phone's copy.
+ * only; tap a row or the title to open the page in the app. Works offline
+ * from the phone's copy.
  */
 class ScratchpadWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
@@ -94,40 +136,7 @@ class ScratchpadWidget : GlanceAppWidget() {
         val fg = ColorProvider(text)
         val dim = ColorProvider(text.copy(alpha = 0.65f))
         val open = actionStartActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN_PAGE, SCRATCHPAD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
-        // Rows as synced plus notes not sent yet; each top-level row keeps its children with it.
-        // The page as it will be once the waiting notes are sent (each under its day).
-        val waitingIds = state.pending.map { it.id }.toSet()
-        val merged = withPending(state.rows.map { app.blockseq.android.outline.Block(it.id, it.parent, it.content) }, state.pending)
-        val depthOf = HashMap<String, Int>()
-        val groups = mutableListOf<MutableList<Line.Note>>()
-        merged.forEach { b ->
-            val d = b.parentId?.let { (depthOf[it] ?: 0) + 1 } ?: 0
-            depthOf[b.id] = d
-            val line = Line.Note(b.content, d, b.id in waitingIds)
-            if (d == 0 || groups.isEmpty()) groups += mutableListOf(line) else groups.last() += line
-        }
-        // Days in page order: a date row alone ([[Nov 13th, 2026]]) starts a day and
-        // becomes its heading; older rows carry the date at their start.
-        val days = mutableListOf<Pair<String?, MutableList<List<Line.Note>>>>()
-        for (g in groups) {
-            val s = splitStamp(shownText(g.first().content))
-            val dateRow = s.day != null && s.body.isBlank()
-            if (s.day != null && s.day != days.lastOrNull()?.first) days += s.day to mutableListOf()
-            if (days.isEmpty()) days += null to mutableListOf()
-            if (!dateRow) days.last().second += g
-            else {
-                // A date row's children are that day's notes, shown one level up under the heading.
-                val kids = g.drop(1).map { it.copy(depth = it.depth - 1) }
-                kids.forEach { k -> if (k.depth == 0 || days.last().second.isEmpty()) days.last().second += listOf(k) else days.last().second[days.last().second.lastIndex] = days.last().second.last() + k }
-            }
-        }
-        val ordered = buildList {
-            for ((day, gs) in if (look.newestFirst) days.reversed() else days) {
-                if (gs.isEmpty()) continue
-                if (day != null) add(Line.Day(day))
-                (if (look.newestFirst) gs.reversed() else gs).forEach { addAll(it) }
-            }
-        }
+        val ordered = widgetLines(state, look.newestFirst)
         val hasEncrypted = state.rows.any { it.content.contains("encrypted:: ") }
         @Composable
         fun Buttons() {
@@ -165,6 +174,9 @@ class ScratchpadWidget : GlanceAppWidget() {
                 else -> LazyColumn(body) {
                     items(ordered) { line ->
                         when (line) {
+                            Line.Undated -> androidx.glance.layout.Box(GlanceModifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
+                                androidx.glance.layout.Box(GlanceModifier.fillMaxWidth().height(1.dp).background(dim)) {}
+                            }
                             is Line.Day -> Text(line.day, style = TextStyle(color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.padding(top = 8.dp, bottom = 2.dp))
                             is Line.Note -> Row(GlanceModifier.fillMaxWidth().padding(start = (line.depth * 14).dp, top = 3.dp, bottom = 3.dp).clickable(open)) {
                                 RowContent(context, line.content, line.waiting, images, text, fg, dim)
