@@ -7,6 +7,7 @@ with the short commit hash it comes from.
 
 ### Changed
 
+- New app icon: three blocks stepping in like an outline (amber, coral, mint) joined by the tree line, on deep navy; easier to tell apart from other apps. A one-colour version for themed icons, and the widget's small logo matches. (`2312c7f`)
 - Pages show the padlock at the top right, as the home screen does (it was only in the page menu). (`8a479f8`)
 - Widget: a small app icon before the Blockseq title. (`f4209bc`)
 - The padlock is bright green while encrypted blocks are locked (secure) and bright red while unlocked, in the top bar and the page menu. (`2ec1fa3`)
