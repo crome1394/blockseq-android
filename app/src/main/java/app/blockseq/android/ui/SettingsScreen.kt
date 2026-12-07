@@ -102,7 +102,7 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth().clickable { model.changeShowTailscaleButton(!model.showTailscaleButton) }.testTag("tailscale-button"), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Show Tailscale button")
-                                    Text("A key in the ☰ menu: tap to connect or disconnect Tailscale yourself.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("A key along the top (left of the padlock) and in the ☰ menu: tap to connect or disconnect Tailscale yourself.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Switch(checked = model.showTailscaleButton, onCheckedChange = { model.changeShowTailscaleButton(it) })
                             }

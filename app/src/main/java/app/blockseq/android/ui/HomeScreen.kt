@@ -158,6 +158,7 @@ fun HomeScreen(model: AppModel, onOpen: (String) -> Unit, onSettings: () -> Unit
                 title = { Text(if (model.store.workbook == "main") "Blockseq" else model.store.workbook) },
                 navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.testTag("menu")) { Icon(Icons.Filled.Menu, "Menu") } },
                 actions = {
+                    TailscaleButton(model)
                     if (model.setup != null) LockButton(model.key != null, onLock = model::lock, onUnlock = { unlocking = true })
                 },
             )
@@ -306,7 +307,7 @@ private fun TailscaleItem(model: AppModel) {
         .collectAsState(initial = app.blockseq.android.net.Tailscale.isVpnActive(context))
     NavigationDrawerItem(
         label = { Text("Tailscale") },
-        icon = { Icon(if (on) Icons.Filled.VpnKey else Icons.Filled.VpnKeyOff, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+        icon = { Icon(if (on) Icons.Filled.VpnKey else Icons.Filled.VpnKeyOff, null, tint = tailscaleColor(on, model.tailscale.connecting)) },
         badge = { Text(if (model.tailscale.connecting) "Connecting…" else if (on) "On" else "Off", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         selected = false,
         onClick = {
