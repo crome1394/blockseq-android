@@ -16,6 +16,7 @@ import app.blockseq.android.data.Api
 import app.blockseq.android.data.SaveResult
 import app.blockseq.android.data.Store
 import app.blockseq.android.data.Unpaired
+import app.blockseq.android.net.AutoTailscale
 import app.blockseq.android.outline.Block
 import app.blockseq.android.render.Part
 import app.blockseq.android.render.parts
@@ -39,7 +40,10 @@ object ScratchpadSync {
             return false
         }
         val api = Api(store.server, store.token, "main")
+        // Away from home with the app closed, the server is only reachable over Tailscale.
+        val tailscale = AutoTailscale(context, store)
         val ok = try {
+            tailscale.ensure(background = !AutoTailscale.appVisible)
             var done = false
             repeat(MAX_TRIES) {
                 if (done) return@repeat
@@ -76,6 +80,7 @@ object ScratchpadSync {
             ScratchpadStore.update(context) { it.copy(error = "Offline: ${e.message ?: "could not reach the server"}") }
             false
         }
+        tailscale.afterBackgroundSync()
         ScratchpadWidget.refresh(context)
         return ok
     }

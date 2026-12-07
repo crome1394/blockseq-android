@@ -36,6 +36,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   alarm that sends DISCONNECT_VPN straight to Tailscale, so it fires even
  *   if Android has frozen or killed this process. Coming back first cancels it.
  *
+ * Widget syncs ([ScratchpadSync]) use it too while the app is closed:
+ * [ensure] with `background`, then [afterBackgroundSync].
+ *
  * A connection the user made (in Tailscale, or with the key in the left pane,
  * [toggle]) is never touched.
  */
@@ -70,7 +73,7 @@ class AutoTailscale(context: Context, private val store: Store) {
      * judge by (default: the phone's active one). True when it is now
      * connected because of this call.
      */
-    suspend fun ensure(on: Network? = null): Boolean = lock.withLock {
+    suspend fun ensure(on: Network? = null, background: Boolean = false): Boolean = lock.withLock {
         if (Tailscale.isVpnActive(appContext)) return false
         // Our connection went away (the alarm, or the user turned it off): no longer ours.
         ours = false
@@ -78,7 +81,7 @@ class AutoTailscale(context: Context, private val store: Store) {
         if (!Tailscale.isInstalled(appContext)) return false
         val network = on ?: Tailscale.activeNetwork(appContext) ?: return false
         if (!Tailscale.isMobileData(appContext, network) && ServerProbe.reachable(network, store.server)) return false
-        if (!Tailscale.setConnected(appContext, connect = true)) return false
+        if (!Tailscale.setConnected(appContext, connect = true, background = background)) return false
         ours = true
         decidedOn = network
         connects++
@@ -118,14 +121,29 @@ class AutoTailscale(context: Context, private val store: Store) {
 
     /** The app came to the front: keep the connection, and watch for Wi-Fi networks. [onWifi] runs on a system thread. */
     fun onForeground(onWifi: (Network) -> Unit) {
+        appVisible = true
         alarms?.cancel(Tailscale.disconnectPendingIntent(appContext))
         heldOff = false
         if (wifiWatch == null) wifiWatch = Tailscale.watchWifi(appContext, onWifi)
     }
 
     fun onBackground() {
+        appVisible = false
         wifiWatch?.let { Tailscale.unwatch(appContext, it) }
         wifiWatch = null
+        disconnectLater()
+    }
+
+    /**
+     * A widget sync is done: drop the connection it made, after the same
+     * [LINGER_MS] (so back-to-back syncs share it). Left up while the app is
+     * open; opening the app within the linger keeps it.
+     */
+    fun afterBackgroundSync() {
+        if (!appVisible) disconnectLater()
+    }
+
+    private fun disconnectLater() {
         if (!ours) return
         // Allowed while idle so Doze doesn't hold it back; inexact, so no exact-alarm permission.
         alarms?.setAndAllowWhileIdle(
@@ -142,12 +160,16 @@ class AutoTailscale(context: Context, private val store: Store) {
         ours = false
     }
 
-    private companion object {
-        const val CONNECT_TIMEOUT_MS = 15_000L
-        const val DISCONNECT_TIMEOUT_MS = 10_000L
-        const val SETTLE_MS = 1_000L
+    companion object {
+        /** The app is on screen (it handles Tailscale itself then). One process, so a flag is enough. */
+        @Volatile var appVisible = false
+            private set
+
+        private const val CONNECT_TIMEOUT_MS = 15_000L
+        private const val DISCONNECT_TIMEOUT_MS = 10_000L
+        private const val SETTLE_MS = 1_000L
 
         /** Time in the background before an auto-connected Tailscale is disconnected. */
-        const val LINGER_MS = 30_000L
+        private const val LINGER_MS = 30_000L
     }
 }

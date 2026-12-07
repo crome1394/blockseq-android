@@ -122,19 +122,24 @@ object Tailscale {
 
     /**
      * Send connect (when [connect]) or disconnect to Tailscale.
+     * @param background the app is not on screen (a widget sync): Android blocks
+     *   starting an activity from the background without an error, so go
+     *   straight to Tailscale's broadcast receiver.
      * @return false when Tailscale is not installed or refused both intents.
      */
-    fun setConnected(context: Context, connect: Boolean): Boolean {
+    fun setConnected(context: Context, connect: Boolean, background: Boolean = false): Boolean {
         val action = if (connect) ACTION_CONNECT else ACTION_DISCONNECT
-        val activity = Intent(action)
-            .setComponent(ComponentName(PACKAGE, AUTOMATION_ACTIVITY))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-        try {
-            context.startActivity(activity)
-            return true
-        } catch (_: ActivityNotFoundException) {
-            // Older Tailscale: broadcast receiver only.
-        } catch (_: SecurityException) {
+        if (!background) {
+            val activity = Intent(action)
+                .setComponent(ComponentName(PACKAGE, AUTOMATION_ACTIVITY))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            try {
+                context.startActivity(activity)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Older Tailscale: broadcast receiver only.
+            } catch (_: SecurityException) {
+            }
         }
         return try {
             // FLAG_INCLUDE_STOPPED_PACKAGES: reach Tailscale even after the
